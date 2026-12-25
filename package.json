@@ -9,13 +9,17 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "smoke:tms": "tsx scripts/smoke-tms.ts"
+    "smoke:tms": "tsx scripts/smoke-tms.ts",
+    "start": "tsx src/main.ts",
+    "eval": "tsx scripts/eval.ts"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^26.6.12",
-    "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "tsx": "^4.23.16"
   }
 }

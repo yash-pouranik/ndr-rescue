@@ -73,10 +73,12 @@ export class FakeTms {
   private handle(method: string, url: URL, body: any, key?: string): [number, unknown] {
     const [, , resource, id, action] = url.pathname.split("/");
     if (resource === "ndr") {
+      const awb = url.searchParams.get("awb");
+      const all = awb ? this.ndrs.filter((n) => n.awb === awb) : this.ndrs;
       const page = Number(url.searchParams.get("page") ?? 1);
       const per = Number(url.searchParams.get("per_page") ?? 50);
-      const more = page * per < this.ndrs.length;
-      return [200, { data: this.ndrs.slice((page - 1) * per, page * per), next_page: more ? page + 1 : null }];
+      const more = page * per < all.length;
+      return [200, { data: all.slice((page - 1) * per, page * per), next_page: more ? page + 1 : null }];
     }
     if (resource === "pincodes") return [200, { pincode: id, valid: true, serviceable: id !== "999999" }];
     const s = this.shipments.get(id!);

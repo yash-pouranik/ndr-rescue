@@ -63,13 +63,14 @@ export class TmsClient {
   private readonly pincodes = new Map<string, PincodeInfo>();
 
   constructor(o: TmsClientOptions) {
+    // Defaults go after the spread: `...o` with an undefined field would otherwise erase them.
     this.o = {
-      fetch: globalThis.fetch,
-      clock: systemClock,
-      maxAttempts: 6,
-      timeoutMs: 8_000,
-      limiter: o.limiter ?? limiterFor(o.apiKey),
       ...o,
+      fetch: o.fetch ?? globalThis.fetch,
+      clock: o.clock ?? systemClock,
+      maxAttempts: o.maxAttempts ?? 6,
+      timeoutMs: o.timeoutMs ?? 8_000,
+      limiter: o.limiter ?? limiterFor(o.apiKey),
     } as typeof this.o;
     this.tenant = tenantId(o.apiKey);
   }
