@@ -108,6 +108,25 @@ describe("brand config enforcement (G2)", () => {
   }, 20000);
 });
 
+describe("demo seed data", () => {
+  it("seeds 28 realistic conversations, 4 voice calls and 2 opt-outs idempotently", async () => {
+    const svc = await new Service({ tmsBaseUrl: "http://127.0.0.1:1", log: () => {} }).init();
+    const r1 = await svc.seedDemo();
+    expect(r1.conversations).toBe(28);
+    expect(r1.voiceCalls).toBe(4);
+    expect(r1.optOuts).toBe(2);
+    const m = svc.metrics();
+    expect(m.started).toBe(28);
+    expect(m.rescued).toBe(15);
+    expect(m.cost.withinTarget).toBe(true);
+    const tl = await svc.timeline("DLVDEMO1001", "any-key");
+    expect(tl.tms.some((e) => e.event === "REATTEMPT_SCHEDULED")).toBe(true);
+    const r2 = await svc.seedDemo();
+    expect(r2.conversations).toBe(0);
+    expect(r2.voiceCalls).toBe(0);
+  }, 20000);
+});
+
 describe("unit economics, LLM masking & extra NLU", () => {
   it("keeps cost per rescued shipment well under INR 10", () => {
     const c = estimateCost({ conversations: 300, rescued: 183, voiceCalls: 21 });

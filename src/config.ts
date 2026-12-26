@@ -16,6 +16,8 @@ export interface Config {
   dataDir?: string;
   /** Enable automatic outbound voice call fallback when a customer stays silent after reminder. */
   voiceFallback: boolean;
+  /** Populate realistic demo conversations/voice calls when the DB starts empty. */
+  seedDemo: boolean;
   /** Optional PII-masked LLM fallback parser (OpenAI or Gemini). Zero calls when unset. */
   llm?: LlmParserConfig;
 }
@@ -39,6 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     reminderMs: num(env.REMINDER_MS, 30 * 60_000),
     dataDir: env.DATA_DIR || undefined,
     voiceFallback: env.VOICE_FALLBACK !== "0",
+    seedDemo: env.SEED_DEMO === "1",
     llm,
   };
 }

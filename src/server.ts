@@ -128,6 +128,7 @@ async function route(req: IncomingMessage, res: ServerResponse, svc: Service, cf
     }
     const sub = p.slice("/api/console".length);
     if (m === "GET" && sub === "/metrics") return send(res, 200, svc.metrics());
+    if (m === "POST" && sub === "/seed") return send(res, 200, await svc.seedDemo());
     if (m === "GET" && sub === "/conversations") {
       const q = Object.fromEntries(url.searchParams);
       return send(res, 200, { items: svc.list(q) });

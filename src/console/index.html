@@ -302,6 +302,10 @@
     </button>
 
     <div class="nav-foot">
+      <button class="nav-item" id="seedBtn" style="color:var(--accent-hover)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg>
+        Load Demo Data
+      </button>
       <a class="nav-item" href="/chat/" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         WhatsApp Chat ↗
@@ -707,6 +711,16 @@ document.querySelectorAll('#statusSeg button').forEach((b) => b.onclick = () => 
 ['reason', 'lang'].forEach((id) => $(id).onchange = loadList);
 $('q').oninput = loadList;
 $('refreshBtn').onclick = () => { refreshAll(); toast('Refreshed'); };
+$('seedBtn').onclick = async () => {
+  $('seedBtn').disabled = true;
+  try {
+    const r = await api('/api/console/seed', { method: 'POST' });
+    toast(r.conversations ? `Loaded ${r.conversations} NDRs & ${r.voiceCalls} voice calls` : 'Demo data already loaded');
+    await refreshAll();
+    if (!$('view-voice').classList.contains('hidden')) await loadVoice();
+  } catch (e) { toast(e.message); }
+  $('seedBtn').disabled = false;
+};
 
 $('loginForm').onsubmit = async (e) => {
   e.preventDefault();

@@ -11,6 +11,7 @@ import type { Lang } from "./agent/text.ts";
 import { normalizeBrandConfig, type BrandConfig } from "./brands.ts";
 import { estimateCost } from "./cost.ts";
 import { AppStorage } from "./storage.ts";
+import { buildSeedData } from "./seed.ts";
 import { buildVoiceScript, dtmfToOutcome, type VoiceCallRecord } from "./voice.ts";
 
 export class NotFoundError extends Error {}
@@ -351,10 +352,54 @@ export class Service {
     };
   }
 
+  /** Inserts realistic Indian NDR conversations, opt-outs and voice calls (idempotent by AWB). */
+  async seedDemo(): Promise<{ conversations: number; voiceCalls: number; optOuts: number }> {
+    const data = buildSeedData(this.now());
+    let addedConvs = 0;
+    let addedVoice = 0;
+    for (const state of data.conversations) {
+      if (this.byAwb.has(state.awb)) continue;
+      this.byAwb.set(state.awb, state.id);
+      this.convs.set(state.id, this.makeConv(state, "demo-key"));
+      await this.storage.saveConversation(state).catch(() => {});
+      addedConvs++;
+    }
+    for (const h of data.optOuts) {
+      this.optedOut.add(h);
+      await this.storage.addOptOut(h).catch(() => {});
+    }
+    for (const vc of data.voiceCalls) {
+      if (this.voiceCalls.has(vc.id)) continue;
+      this.voiceCalls.set(vc.id, vc);
+      await this.storage.saveVoiceCall(vc).catch(() => {});
+      addedVoice++;
+    }
+    this.log("demo_seeded", { conversations: addedConvs, voiceCalls: addedVoice, optOuts: data.optOuts.length });
+    return { conversations: addedConvs, voiceCalls: addedVoice, optOuts: data.optOuts.length };
+  }
+
   /** The shipment as the TMS sees it, plus our own events for it. */
   async timeline(awb: string, apiKey: string) {
-    const tmsShipment: Shipment = await this.tmsFor(apiKey).getShipment(awb);
     const convId = this.byAwb.get(awb);
+    if (awb.startsWith("DLVDEMO") && convId) {
+      const s = this.get(convId).s;
+      const tms: { at: string; event: string; detail: string }[] = [
+        { at: s.startedAt, event: "DELIVERY_FAILED", detail: s.reason },
+      ];
+      if (s.outcome === "reattempt" && s.booked) {
+        tms.push({ at: s.resolvedAt ?? s.lastBotAt, event: "REATTEMPT_SCHEDULED", detail: `${s.booked.date} ${s.booked.slot}` });
+      } else if (s.outcome === "address_update" && s.addrWritten) {
+        tms.push({ at: s.resolvedAt ?? s.lastBotAt, event: "ADDRESS_UPDATED", detail: s.addrWritten.pincode ?? "" });
+      } else if (s.outcome === "prepaid") {
+        tms.push({ at: s.resolvedAt ?? s.lastBotAt, event: "PAYMENT_LINK_SENT", detail: "PREPAID_PENDING" });
+      } else if (s.outcome === "rto") {
+        tms.push({ at: s.resolvedAt ?? s.lastBotAt, event: "RTO_CONFIRMED", detail: "customer refused" });
+      } else if (s.optedOut) {
+        tms.push({ at: s.resolvedAt ?? s.lastBotAt, event: "CUSTOMER_OPTED_OUT", detail: "STOP" });
+      }
+      return { awb, source: "demo", tms, agent: s.events };
+    }
+    const tmsShipment: Shipment = await this.tmsFor(apiKey).getShipment(awb);
     return { awb, tms: tmsShipment.timeline, agent: convId ? this.get(convId).s.events : [] };
   }
 

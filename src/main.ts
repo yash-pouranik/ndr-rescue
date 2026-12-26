@@ -16,6 +16,9 @@ const svc = await new Service({
 if (cfg.defaultTmsKey) {
   svc.rebindRestored(cfg.defaultTmsKey);
 }
+if (cfg.seedDemo && svc.convs.size === 0) {
+  await svc.seedDemo();
+}
 
 buildServer(svc, cfg).listen(cfg.port, () =>
   svc.log("listening", {
