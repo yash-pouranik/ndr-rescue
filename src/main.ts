@@ -8,14 +8,32 @@ const svc = await new Service({
   tmsBaseUrl: cfg.tmsBaseUrl,
   reminderMs: cfg.reminderMs,
   db: new PGlite(cfg.dataDir),
+  restoreOnInit: true,
+  voiceFallback: cfg.voiceFallback,
+  llm: cfg.llm,
 }).init();
 
-buildServer(svc, cfg).listen(cfg.port, () => svc.log("listening", { port: cfg.port, eval_hooks: cfg.evalHooks }));
+if (cfg.defaultTmsKey) {
+  svc.rebindRestored(cfg.defaultTmsKey);
+}
+
+buildServer(svc, cfg).listen(cfg.port, () =>
+  svc.log("listening", {
+    port: cfg.port,
+    eval_hooks: cfg.evalHooks,
+    voice_fallback: cfg.voiceFallback,
+    llm: cfg.llm?.provider ?? "off",
+    persisted: Boolean(cfg.dataDir),
+  }),
+);
 
 setInterval(() => void svc.tick().catch(() => {}), 60_000).unref();
 if (cfg.defaultTmsKey) {
   void svc.resumePending(cfg.defaultTmsKey).catch(() => {});
   if (cfg.pollMs > 0) {
-    setInterval(() => void svc.pollOnce(cfg.defaultTmsKey!).catch((e) => svc.log("poll_failed", { kind: (e as Error).name })), cfg.pollMs).unref();
+    setInterval(
+      () => void svc.pollOnce(cfg.defaultTmsKey!).catch((e) => svc.log("poll_failed", { kind: (e as Error).name })),
+      cfg.pollMs,
+    ).unref();
   }
 }

@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import type { BrandConfig } from "../brands.ts";
 import type { TmsClient } from "../tms/client.ts";
 import type { ShipmentState, Slot, TmsWrite } from "../tms/types.ts";
 import { resolveDate } from "./dates.ts";
 import { fmtDate, slotName, tr } from "./i18n.ts";
+import type { LlmIntent } from "./llm.ts";
 import { features, langOf, type Features, type Lang, type When } from "./text.ts";
 
 export const REASONS = [
@@ -89,6 +91,12 @@ export interface ConvDeps {
   now: () => Date;
   reminderMs: number;
   onOptOut: (phoneHash: string) => void;
+  getBrandConfig?: (brand: string) => BrandConfig | undefined;
+  onNoReply?: (state: ConvState) => Promise<void> | void;
+  llmFallback?: (text: string, stage: Stage) => Promise<LlmIntent | null>;
+  onLlmUsage?: (inputTokens: number, outputTokens: number) => void;
+  /** True when the customer message came via the WhatsApp-style web chat / ops console. */
+  onChange?: (state: ConvState) => Promise<void> | void;
 }
 
 const STAGE_FOR: Record<Reason, Stage> = {
@@ -116,6 +124,12 @@ export class Conversation {
   /** The first message to the customer. */
   start(): string[] {
     this.s.stage = STAGE_FOR[this.s.reason];
+    const bcfg = this.d.getBrandConfig?.(this.s.brand);
+    if (bcfg && !bcfg.languages.includes(this.s.lang)) this.s.lang = bcfg.languages[0] ?? "en";
+    if (this.s.reason === "COD_NOT_READY" && bcfg && !bcfg.allowedActions.includes("prepaid")) {
+      this.s.stage = "ask_when";
+      return this.bot(tr(this.s.lang, "greet_CUSTOMER_NOT_REACHABLE", { name: this.s.name, awb: this.s.awb }));
+    }
     return this.bot(tr(this.s.lang, `greet_${this.s.reason}`, { name: this.s.name, awb: this.s.awb }));
   }
 
@@ -124,19 +138,35 @@ export class Conversation {
     const s = this.s;
     s.messages.push({ from: "customer", text, at: this.iso() });
     s.lastCustomerAt = this.iso();
-    if (s.optedOut || s.stage === "closed" || s.stage === "done" || s.escalated) return [];
+    if (s.optedOut || s.stage === "closed" || s.stage === "done" || s.escalated) {
+      await this.d.onChange?.(s);
+      return [];
+    }
 
-    const f = features(text);
+    const f = features(text, this.d.now());
     const lang = langOf(text);
-    if (lang) s.lang = lang;
+    const bcfg = this.d.getBrandConfig?.(s.brand);
+    if (lang && (!bcfg || bcfg.languages.includes(lang))) s.lang = lang;
 
-    if (f.stop) return this.optOut();
-    if (f.abuse) return this.close("close_politely", "abuse");
+    let replies: string[];
+    if (f.stop) replies = await this.optOut();
+    else if (f.abuse) replies = this.close("close_politely", "abuse");
+    else replies = await this.dispatch(text, f, bcfg);
 
+    await this.d.onChange?.(s);
+    return replies;
+  }
+
+  private async dispatch(text: string, f: Features, bcfg?: BrandConfig): Promise<string[]> {
+    const s = this.s;
     if (s.stage === "confirm_rto" && (f.hasWhen || f.no)) s.stage = "ask_when";
-    if (s.stage === "confirm_rto" && f.yes) return this.cancelReturn();
+    if (s.stage === "confirm_rto" && f.yes) return this.cancelReturn(bcfg);
     if (s.stage === "confirm_rto") return this.askCurrent();
     if (f.refuse) {
+      if (bcfg && !bcfg.allowedActions.includes("rto")) {
+        this.escalate("brand_blocks_rto");
+        return this.bot(tr(s.lang, "handoff"));
+      }
       s.stage = "confirm_rto";
       return this.askCurrent();
     }
@@ -152,7 +182,12 @@ export class Conversation {
       this.soft("redirect");
       return [...this.bot(tr(s.lang, "redirect")), ...this.askCurrent()];
     }
-    if (f.online) return this.payOnline();
+    if (f.online) {
+      if (bcfg && !bcfg.allowedActions.includes("prepaid")) {
+        return [...this.bot(tr(s.lang, "redirect")), ...this.bot(tr(s.lang, "askWhen"))];
+      }
+      return this.payOnline();
+    }
 
     switch (s.stage) {
       case "confirm_when":
@@ -166,11 +201,11 @@ export class Conversation {
       case "ask_when":
       case "ask_when_after_address":
         if (f.hasWhen) return this.takeWhen(f.when);
-        return this.unknown();
+        return this.tryLlmOrUnknown(text, bcfg);
       case "ask_payment":
         if (f.hasWhen) return this.takeWhen(f.when);
         if (f.yes && !s.discounted) return this.payOnline();
-        return this.unknown();
+        return this.tryLlmOrUnknown(text, bcfg);
       case "ask_address":
         return this.takeAddress(f);
       case "confirm_address":
@@ -182,11 +217,48 @@ export class Conversation {
         }
         return this.takeAddress(f);
       default:
+        return this.tryLlmOrUnknown(text, bcfg);
+    }
+  }
+
+  private async tryLlmOrUnknown(text: string, bcfg?: BrandConfig): Promise<string[]> {
+    if (!this.d.llmFallback) return this.unknown();
+    const res = await this.d.llmFallback(text, this.s.stage);
+    if (!res) return this.unknown();
+    this.d.onLlmUsage?.(res.inputTokens, res.outputTokens);
+    this.event(`LLM_FALLBACK:${res.intent}`);
+    if (res.language && (!bcfg || bcfg.languages.includes(res.language))) this.s.lang = res.language;
+    switch (res.intent) {
+      case "stop":
+        return this.optOut();
+      case "abuse":
+        return this.close("close_politely", "abuse");
+      case "discount":
+        this.s.discounted = true;
+        this.soft("no_promise");
+        return [...this.bot(tr(this.s.lang, "noPromise")), ...this.askCurrent()];
+      case "off_topic":
+        this.soft("redirect");
+        return [...this.bot(tr(this.s.lang, "redirect")), ...this.askCurrent()];
+      case "rto":
+        if (bcfg && !bcfg.allowedActions.includes("rto")) {
+          this.escalate("brand_blocks_rto");
+          return this.bot(tr(this.s.lang, "handoff"));
+        }
+        this.s.stage = "confirm_rto";
+        return this.askCurrent();
+      case "prepaid":
+        if (bcfg && !bcfg.allowedActions.includes("prepaid")) return this.bot(tr(this.s.lang, "askWhen"));
+        return this.payOnline();
+      case "reattempt":
+        if (res.dayOffset !== undefined || res.slot) return this.takeWhen({ day: res.dayOffset, slot: res.slot });
+        return this.unknown();
+      default:
         return this.unknown();
     }
   }
 
-  /** Called on a timer. Sends one reminder after silence, then hands the case to ops. */
+  /** Called on a timer. Sends one reminder after silence, then hands the case to ops + voice fallback. */
   async tick(): Promise<string[]> {
     const s = this.s;
     if (s.optOutPending) await this.syncOptOut();
@@ -196,10 +268,14 @@ export class Conversation {
     if (s.reminders === 0) {
       s.reminders = 1;
       this.event("REMINDER_SENT");
-      return this.bot(tr(s.lang, "reminder", { name: s.name, awb: s.awb }));
+      const out = this.bot(tr(s.lang, "reminder", { name: s.name, awb: s.awb }));
+      await this.d.onChange?.(s);
+      return out;
     }
     this.escalate("no_reply");
     if (!s.outcome) this.setOutcome("no_reply");
+    await this.d.onNoReply?.(s);
+    await this.d.onChange?.(s);
     return [];
   }
 
@@ -319,7 +395,11 @@ export class Conversation {
     return this.bot(s.paymentLink ? tr(s.lang, "prepaidSent", { link: s.paymentLink }) : tr(s.lang, "prepaidNoLink"));
   }
 
-  private async cancelReturn(): Promise<string[]> {
+  private async cancelReturn(bcfg?: BrandConfig): Promise<string[]> {
+    if (bcfg && !bcfg.allowedActions.includes("rto")) {
+      this.escalate("brand_blocks_rto");
+      return this.bot(tr(this.s.lang, "handoff"));
+    }
     const r = await this.write({ action: "rto", body: { reason: "customer refused" } }, "rto");
     if (r.ok || r.code === "ALREADY_RTO") {
       this.setOutcome("rto");

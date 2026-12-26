@@ -9,7 +9,7 @@ let h: Awaited<ReturnType<typeof harness>>;
 let server: Server;
 let base = "";
 const cfgFor = (o: Partial<Config> = {}): Config => ({
-  port: 0, tmsBaseUrl: "", evalHooks: true, consoleToken: "s3cret", pollMs: 0, reminderMs: 1, ...o,
+  port: 0, tmsBaseUrl: "", evalHooks: true, consoleToken: "s3cret", pollMs: 0, reminderMs: 1, voiceFallback: true, ...o,
 });
 
 async function up(cfg: Config) {

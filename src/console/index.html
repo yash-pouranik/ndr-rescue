@@ -3,80 +3,155 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dellivery NDR rescue: ops console</title>
+<title>Dellivery NDR Rescue · Ops Console</title>
 <style>
-  :root { --ink:#1d2433; --muted:#6b7280; --line:#e5e7eb; --bg:#f6f7f9; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; --bot:#eef2ff; --cust:#ffffff; --ops:#fef3c7; }
+  :root {
+    --ink: #111827; --muted: #6b7280; --line: #e5e7eb; --bg: #f3f4f6;
+    --brand: #075e54; --brand2: #128c7e;
+    --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+    --bot: #eef2ff; --cust: #ffffff; --ops: #fef3c7;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.45 system-ui, sans-serif; color:var(--ink); background:var(--bg); }
-  header { display:flex; gap:12px; align-items:center; padding:12px 16px; background:#fff; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-  header h1 { font-size:16px; margin:0 12px 0 0; }
-  input, select, button, textarea { font:inherit; padding:6px 8px; border:1px solid #cbd0d8; border-radius:6px; background:#fff; }
-  button { cursor:pointer; } button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
-  .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; padding:12px 16px; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
-  .card b { display:block; font-size:20px; } .card span { color:var(--muted); font-size:12px; }
-  .filters { display:flex; gap:8px; padding:0 16px 12px; flex-wrap:wrap; }
-  main { display:grid; grid-template-columns: minmax(420px, 1fr) minmax(360px, 1fr); gap:12px; padding:0 16px 16px; }
-  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); font-size:13px; }
-  th { background:#fafafa; color:var(--muted); font-weight:600; }
-  tr.sel { background:#eef2ff; } tr:hover { cursor:pointer; }
-  .tag { display:inline-block; padding:1px 7px; border-radius:99px; font-size:11px; background:#eef0f3; color:#374151; }
-  .tag.esc { background:#fde68a; color:#78350f; } .tag.ok { background:#dcfce7; color:var(--ok); } .tag.bad { background:#fee2e2; color:var(--bad); }
-  #detail { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px; min-height:300px; }
-  .msg { margin:6px 0; padding:7px 10px; border-radius:8px; max-width:88%; white-space:pre-wrap; }
-  .msg.bot { background:var(--bot); } .msg.customer { background:var(--cust); border:1px solid var(--line); margin-left:auto; }
-  .msg.ops { background:var(--ops); margin-left:auto; }
-  .from { font-size:11px; color:var(--muted); }
-  .events { font-family: ui-monospace, monospace; font-size:12px; color:#374151; max-height:180px; overflow:auto; background:#fafafa; padding:6px; border-radius:6px; }
-  .row { display:flex; gap:8px; margin:8px 0; flex-wrap:wrap; align-items:center; }
-  .muted { color:var(--muted); }
-  #err { color:var(--bad); padding:0 16px; }
-  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, sans-serif; color: var(--ink); background: var(--bg); }
+  header { display: flex; gap: 12px; align-items: center; padding: 12px 18px; background: var(--brand); color: #fff; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 auto 0 0; display: flex; align-items: center; gap: 8px; }
+  header a { color: #d9fdd3; text-decoration: none; font-size: 13px; font-weight: 600; padding: 5px 10px; border: 1px solid rgba(255,255,255,.3); border-radius: 6px; }
+  input, select, button, textarea { font: inherit; padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: var(--ink); }
+  button { cursor: pointer; font-weight: 500; }
+  button.primary { background: var(--brand2); color: #fff; border-color: var(--brand2); }
+  button.danger { background: #fee2e2; color: var(--bad); border-color: #fecaca; }
+  button.small { padding: 4px 8px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .tabs { display: flex; gap: 6px; padding: 12px 18px 0; border-bottom: 1px solid var(--line); background: #fff; }
+  .tab { border: none; background: transparent; padding: 8px 14px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); font-weight: 600; }
+  .tab.active { color: var(--brand); border-bottom-color: var(--brand); }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; padding: 14px 18px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; }
+  .card b { display: block; font-size: 20px; }
+  .card.ok b { color: var(--ok); } .card.warn b { color: var(--warn); } .card.bad b { color: var(--bad); }
+  .card span { color: var(--muted); font-size: 12px; }
+  .breakdowns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 18px 12px; }
+  .bar-row { display: grid; grid-template-columns: 160px 1fr 64px; gap: 8px; align-items: center; font-size: 12px; margin: 5px 0; }
+  .bar-track { height: 8px; background: #e5e7eb; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--brand2); border-radius: 99px; }
+  .filters { display: flex; gap: 8px; padding: 0 18px 12px; flex-wrap: wrap; }
+  main { display: grid; grid-template-columns: minmax(430px, 1.05fr) minmax(380px, 1fr); gap: 12px; padding: 0 18px 20px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: top; }
+  th { background: #f9fafb; color: var(--muted); font-weight: 600; font-size: 12px; }
+  tr.sel { background: #ecfdf5; } tr:hover { cursor: pointer; background: #f9fafb; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; background: #eef0f3; color: #374151; }
+  .tag.esc { background: #fde68a; color: #78350f; }
+  .tag.ok { background: #dcfce7; color: var(--ok); }
+  .tag.bad { background: #fee2e2; color: var(--bad); }
+  #detail { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-height: 360px; }
+  .msg { margin: 6px 0; padding: 8px 11px; border-radius: 9px; max-width: 88%; white-space: pre-wrap; }
+  .msg.bot { background: var(--bot); }
+  .msg.customer { background: var(--cust); border: 1px solid var(--line); margin-left: auto; }
+  .msg.ops { background: var(--ops); margin-left: auto; border: 1px solid #fde68a; }
+  .from { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .events { font-family: ui-monospace, monospace; font-size: 12px; color: #374151; max-height: 170px; overflow: auto; background: #f9fafb; padding: 8px; border-radius: 6px; border: 1px solid var(--line); }
+  .row { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; align-items: center; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .section-pad { padding: 14px 18px 24px; }
+  .hidden { display: none !important; }
+  #err { color: var(--bad); padding: 8px 18px; font-weight: 500; }
+  .chk-group { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+  .chk-group label { display: inline-flex; align-items: center; gap: 3px; }
+  @media (max-width: 980px) { main, .breakdowns { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>NDR rescue · ops</h1>
-  <input id="token" type="password" placeholder="Console token" size="22">
+  <h1>Dellivery NDR Rescue · Ops Console</h1>
+  <a href="/chat/" target="_blank" rel="noopener">Open WhatsApp Chat ↗</a>
+  <input id="token" type="password" placeholder="Console token" size="20">
   <button id="save">Sign in</button>
-  <span class="muted" id="status"></span>
+  <span style="font-size:12px;opacity:.85" id="syncStatus"></span>
 </header>
+<div class="tabs">
+  <button class="tab active" data-tab="queue">Live Queue</button>
+  <button class="tab" data-tab="voice">Voice Calls (Bonus)</button>
+  <button class="tab" data-tab="brands">Brand Config (G2)</button>
+</div>
 <div id="err"></div>
-<section class="metrics" id="metrics"></section>
-<section class="filters">
-  <select id="status">
-    <option value="">All</option><option value="open">Open</option><option value="escalated">Needs ops</option><option value="resolved">Resolved</option>
-  </select>
-  <select id="reason">
-    <option value="">Any reason</option>
-    <option>CUSTOMER_NOT_REACHABLE</option><option>ADDRESS_ISSUE</option><option>FUTURE_DELIVERY_REQUESTED</option><option>CUSTOMER_REFUSED</option><option>COD_NOT_READY</option>
-  </select>
-  <select id="lang">
-    <option value="">Any language</option><option value="en">English</option><option value="hinglish">Hinglish</option><option value="hi">Hindi</option><option value="ta">Tamil</option>
-  </select>
-  <input id="q" placeholder="AWB contains…">
-  <button id="refresh">Refresh</button>
+
+<section id="tab-queue">
+  <section class="metrics" id="metrics"></section>
+  <section class="breakdowns" id="breakdowns"></section>
+  <section class="filters">
+    <select id="status">
+      <option value="">All statuses</option>
+      <option value="open">Open</option>
+      <option value="escalated">Needs ops</option>
+      <option value="resolved">Resolved</option>
+    </select>
+    <select id="reason">
+      <option value="">Any reason</option>
+      <option>CUSTOMER_NOT_REACHABLE</option>
+      <option>ADDRESS_ISSUE</option>
+      <option>FUTURE_DELIVERY_REQUESTED</option>
+      <option>CUSTOMER_REFUSED</option>
+      <option>COD_NOT_READY</option>
+    </select>
+    <select id="lang">
+      <option value="">Any language</option>
+      <option value="en">English</option>
+      <option value="hinglish">Hinglish</option>
+      <option value="hi">Hindi</option>
+      <option value="ta">Tamil</option>
+    </select>
+    <input id="q" placeholder="Search AWB or brand…">
+    <button id="refresh">Refresh</button>
+  </section>
+  <main>
+    <div>
+      <table>
+        <thead><tr><th>AWB / Brand</th><th>Reason</th><th>Lang</th><th>Stage</th><th>Outcome</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="detail"><span class="muted">Pick a conversation from the queue.</span></div>
+  </main>
 </section>
-<main>
-  <div>
-    <table>
-      <thead><tr><th>AWB</th><th>Reason</th><th>Lang</th><th>Stage</th><th>Outcome</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
+
+<section id="tab-voice" class="section-pad hidden">
+  <div class="row" style="justify-content:space-between">
+    <div>
+      <h3 style="margin:0">Outbound Voice Fallback Queue (Mock IVR · Twilio-ready)</h3>
+      <span class="muted">Automatically queued when a customer does not reply after the single WhatsApp reminder, or triggered manually from any conversation.</span>
+    </div>
+    <button id="refreshVoice">Refresh</button>
   </div>
-  <div id="detail"><span class="muted">Pick a conversation.</span></div>
-</main>
+  <table style="margin-top:10px">
+    <thead><tr><th>Call ID / AWB</th><th>Brand / Lang</th><th>Status</th><th>Multilingual IVR Script</th><th>Simulate Call / DTMF</th></tr></thead>
+    <tbody id="voiceRows"></tbody>
+  </table>
+</section>
+
+<section id="tab-brands" class="section-pad hidden">
+  <div class="row" style="justify-content:space-between">
+    <div>
+      <h3 style="margin:0">Per-Brand Agent Configuration (G2)</h3>
+      <span class="muted">Control allowed actions, languages, tone, and voice fallback per D2C brand. Persisted in PGlite and enforced live by the agent.</span>
+    </div>
+    <button id="refreshBrands">Refresh</button>
+  </div>
+  <table style="margin-top:10px">
+    <thead><tr><th>Brand</th><th>Tone</th><th>Allowed Actions</th><th>Languages</th><th>Voice Fallback</th><th></th></tr></thead>
+    <tbody id="brandRows"></tbody>
+  </table>
+</section>
+
 <script>
 const $ = (id) => document.getElementById(id);
 let token = sessionStorage.getItem('ops-token') || '';
 let current = null;
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', 'x-console-token': token, ...(opts.headers || {}) } });
-  if (res.status === 401) throw new Error('Wrong token');
+  if (res.status === 401) throw new Error('Wrong or missing console token');
   if (!res.ok) throw new Error(`Request failed (${res.status})`);
   return res.json();
 }
@@ -91,12 +166,34 @@ function tagFor(c) {
 
 async function loadMetrics() {
   const m = await api('/api/console/metrics');
+  const cost = m.cost || {};
   const cards = [
-    ['Conversations', m.started], ['Customer replied', m.reached], ['Resolved', m.resolved],
-    ['Rescued', `${m.rescued} (${m.rescuedPct}%)`], ['Median min to resolve', m.medianMinutesToResolve ?? '–'],
-    ['Needs ops', m.escalated], ['Opted out', m.optedOut],
+    ['Contacted', m.contacted, ''],
+    ['Customer replied', `${m.reached} (${m.started ? Math.round(100*m.reached/m.started) : 0}%)`, ''],
+    ['Resolved', m.resolved, ''],
+    ['Rescued', `${m.rescued} (${m.rescuedPct}%)`, 'ok'],
+    ['Cost / rescued', `₹${cost.costPerRescuedInr ?? 0} (≤ ₹${cost.targetThresholdInr ?? 10})`, cost.withinTarget ? 'ok' : 'bad'],
+    ['Est. RTO saved', `₹${cost.estimatedRtoSavedInr ?? 0}`, 'ok'],
+    ['Median min', m.medianMinutesToResolve ?? '–', ''],
+    ['Needs ops', m.escalated, m.escalated ? 'warn' : ''],
+    ['Opted out', m.optedOut, ''],
+    ['Voice calls', m.voiceCalls ?? 0, ''],
   ];
-  $('metrics').innerHTML = cards.map(([k, v]) => `<div class="card"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
+  $('metrics').innerHTML = cards.map(([k, v, cls]) => `<div class="card ${cls}"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
+
+  const rEntries = Object.entries(m.byReason || {});
+  const rMax = Math.max(1, ...rEntries.map(([, v]) => v.started));
+  const oEntries = Object.entries(m.byOutcome || {});
+  const oMax = Math.max(1, ...oEntries.map(([, v]) => v));
+  $('breakdowns').innerHTML = `
+    <div class="card">
+      <div style="font-weight:600;margin-bottom:6px">Rescued by NDR reason</div>
+      ${rEntries.map(([k, v]) => `<div class="bar-row"><span class="muted">${esc(k.toLowerCase().replace(/_/g,' '))}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(100*v.rescued/rMax)}%"></div></div><span>${v.rescued}/${v.started}</span></div>`).join('') || '<span class="muted">No data yet.</span>'}
+    </div>
+    <div class="card">
+      <div style="font-weight:600;margin-bottom:6px">By outcome</div>
+      ${oEntries.map(([k, v]) => `<div class="bar-row"><span class="muted">${esc(k)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(100*v/oMax)}%"></div></div><span>${v}</span></div>`).join('') || '<span class="muted">No data yet.</span>'}
+    </div>`;
 }
 
 async function loadList() {
@@ -105,9 +202,11 @@ async function loadList() {
   const { items } = await api('/api/console/conversations?' + qs);
   $('rows').innerHTML = items.map((c) => `
     <tr data-id="${esc(c.id)}" class="${c.id === current ? 'sel' : ''}">
-      <td>${esc(c.awb)}<div class="muted">${esc(c.brand)} · ${esc(c.city)}</div></td>
+      <td><b>${esc(c.awb)}</b><div class="muted">${esc(c.brand)} · ${esc(c.city)}</div></td>
       <td>${esc(c.reason.toLowerCase().replace(/_/g, ' '))}</td>
-      <td>${esc(c.lang)}</td><td>${esc(c.stage)}</td><td>${tagFor(c)}</td>
+      <td>${esc(c.lang)}</td>
+      <td>${esc(c.stage)}</td>
+      <td>${tagFor(c)}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="muted">No conversations match.</td></tr>';
   document.querySelectorAll('#rows tr[data-id]').forEach((tr) => tr.onclick = () => openConv(tr.dataset.id));
 }
@@ -115,20 +214,26 @@ async function loadList() {
 async function openConv(id) {
   current = id;
   const c = await api(`/api/console/conversations/${encodeURIComponent(id)}`);
-  const takeover = c.escalated ? '' : `<button id="takeover">Take over</button>`;
-  const release = c.escalated && c.escalation === 'ops_takeover' ? `<button id="release">Hand back to bot</button>` : '';
+  const takeover = c.escalated ? '' : `<button class="primary small" id="takeover">Take over</button>`;
+  const release = c.escalated && c.escalation === 'ops_takeover' ? `<button class="small" id="release">Hand back to bot</button>` : '';
+  const voiceBtn = c.optedOut ? '' : `<button class="small" id="callBtn">Queue Voice Call</button>`;
   $('detail').innerHTML = `
-    <div class="row"><b>${esc(c.awb)}</b> ${tagFor(c)}<span class="muted">${esc(c.brand)} · ${esc(c.city)} · ${esc(c.reason)} · ${esc(c.lang)}</span></div>
+    <div class="row"><b>${esc(c.awb)}</b> ${tagFor(c)} <span class="muted">${esc(c.brand)} · ${esc(c.city)} · ${esc(c.lang)}</span></div>
     <div class="row muted">Customer: ${esc(c.name)} · ${esc(c.phone)} · stage ${esc(c.stage)} ${c.booked ? `· booked ${esc(c.booked.date)} ${esc(c.booked.slot)}` : ''}</div>
     ${c.outcomeDetail ? `<div class="row muted">Outcome detail: ${esc(c.outcomeDetail)}</div>` : ''}
-    <div class="row">${takeover}${release}</div>
-    <div>${c.messages.map((m) => `<div class="msg ${m.from}"><div class="from">${esc(m.from)} · ${esc(new Date(m.at).toLocaleTimeString('en-IN'))}</div>${esc(m.text)}</div>`).join('')}</div>
-    <div class="row"><textarea id="reply" rows="2" style="flex:1" placeholder="Reply as ops (only while you have taken over)"></textarea>
-      <button class="primary" id="send" ${c.escalation === 'ops_takeover' ? '' : 'disabled'}>Send</button></div>
-    <h4>Agent events</h4><div class="events">${c.events.map((e) => `${esc(e.at.slice(11,19))}  ${esc(e.event)}`).join('<br>')}</div>
-    <h4>Shipment timeline (TMS)</h4><button id="tl">Load timeline</button><div id="tlout" class="events"></div>`;
+    <div class="row">${takeover}${release}${voiceBtn}<a class="tag" href="/chat/?id=${encodeURIComponent(c.id)}" target="_blank" rel="noopener" style="text-decoration:none">Open in Chat ↗</a></div>
+    <div style="max-height:280px;overflow:auto;padding:4px 0">${c.messages.map((m) => `<div class="msg ${esc(m.from)}"><div class="from">${esc(m.from)} · ${esc(new Date(m.at).toLocaleTimeString('en-IN'))}</div>${esc(m.text)}</div>`).join('')}</div>
+    <div class="row">
+      <textarea id="reply" rows="2" style="flex:1" placeholder="Reply as ops (click Take over first)"></textarea>
+      <button class="primary" id="send" ${c.escalation === 'ops_takeover' && !c.optedOut ? '' : 'disabled'}>Send</button>
+    </div>
+    <h4 style="margin:12px 0 4px">Agent events</h4>
+    <div class="events">${c.events.map((e) => `${esc(e.at.slice(11,19))}  ${esc(e.event)}`).join('<br>') || 'No events'}</div>
+    <h4 style="margin:12px 0 4px">Shipment timeline (TMS) <button class="small" id="tl">Load timeline</button></h4>
+    <div id="tlout" class="events">Click "Load timeline" to fetch from TMS.</div>`;
   if ($('takeover')) $('takeover').onclick = async () => { await api(`/api/console/conversations/${id}/takeover`, { method: 'POST' }); await openConv(id); await loadList(); };
   if ($('release')) $('release').onclick = async () => { await api(`/api/console/conversations/${id}/release`, { method: 'POST' }); await openConv(id); await loadList(); };
+  if ($('callBtn')) $('callBtn').onclick = async () => { await api(`/api/console/conversations/${id}/voice-call`, { method: 'POST' }); await openConv(id); await loadVoice(); await loadMetrics(); };
   if ($('send')) $('send').onclick = async () => {
     const text = $('reply').value.trim(); if (!text) return;
     await api(`/api/console/conversations/${id}/messages`, { method: 'POST', body: JSON.stringify({ text }) });
@@ -137,22 +242,97 @@ async function openConv(id) {
   $('tl').onclick = async () => {
     try {
       const t = await api(`/api/console/shipments/${encodeURIComponent(c.awb)}/timeline`);
-      $('tlout').innerHTML = t.tms.map((e) => `${esc(e.at.slice(11,19))}  ${esc(e.event)} ${esc(e.detail)}`).join('<br>');
+      $('tlout').innerHTML = t.tms.map((e) => `${esc(e.at.slice(11,19))}  ${esc(e.event)} ${esc(e.detail)}`).join('<br>') || 'Empty timeline';
     } catch (e) { $('tlout').textContent = e.message; }
   };
 }
 
-async function refresh() {
-  try { $('err').textContent = ''; await Promise.all([loadMetrics(), loadList()]); $('status').textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN'); }
-  catch (e) { $('err').textContent = e.message; }
+function speak(text, lang) {
+  if (!('speechSynthesis' in window)) return alert('Browser speech synthesis unavailable.');
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang === 'ta' ? 'ta-IN' : lang === 'hi' ? 'hi-IN' : 'en-IN';
+  speechSynthesis.speak(u);
 }
 
-$('save').onclick = () => { token = $('token').value; sessionStorage.setItem('ops-token', token); refresh(); };
+async function loadVoice() {
+  const { items } = await api('/api/console/voice-calls');
+  $('voiceRows').innerHTML = items.map((v) => `
+    <tr>
+      <td><b>${esc(v.id)}</b><div class="muted">${esc(v.awb)} · ${esc(v.phoneMasked)}</div></td>
+      <td>${esc(v.brand)}<div class="muted">${esc(v.lang)}</div></td>
+      <td><span class="tag ${v.status === 'completed' ? 'ok' : v.status === 'no_answer' ? 'bad' : 'esc'}">${esc(v.status)}</span>${v.outcome ? `<div class="muted">${esc(v.outcome)}</div>` : ''}</td>
+      <td style="max-width:340px;font-size:12px">${esc(v.script)}</td>
+      <td>
+        <div class="row" style="margin:0">
+          <button class="small" data-speak="${esc(v.script)}" data-lang="${esc(v.lang)}">▶ Play</button>
+          <button class="small" data-vc="${esc(v.id)}" data-dtmf="1">DTMF 1 (Re-attempt)</button>
+          <button class="small" data-vc="${esc(v.id)}" data-dtmf="2">2 (Callback)</button>
+          <button class="small danger" data-vc="${esc(v.id)}" data-dtmf="3">3 (RTO)</button>
+        </div>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="5" class="muted">No voice calls queued yet. Trigger one from any conversation or let silence expire after the reminder.</td></tr>';
+  document.querySelectorAll('[data-speak]').forEach((b) => b.onclick = () => speak(b.dataset.speak, b.dataset.lang));
+  document.querySelectorAll('[data-vc]').forEach((b) => b.onclick = async () => {
+    await api(`/api/console/voice-calls/${encodeURIComponent(b.dataset.vc)}/dtmf`, { method: 'POST', body: JSON.stringify({ dtmf: b.dataset.dtmf }) });
+    await loadVoice();
+  });
+}
+
+async function loadBrands() {
+  const { items } = await api('/api/console/brands');
+  const actions = ['reattempt', 'address', 'prepaid', 'rto'];
+  const langs = ['en', 'hinglish', 'hi', 'ta'];
+  $('brandRows').innerHTML = items.map((b, i) => `
+    <tr data-brand="${esc(b.brand)}">
+      <td><b>${esc(b.brand)}</b></td>
+      <td><select class="b-tone">
+        ${['friendly','formal','concise'].map((t) => `<option value="${t}" ${b.tone === t ? 'selected' : ''}>${t}</option>`).join('')}
+      </select></td>
+      <td><div class="chk-group">${actions.map((a) => `<label><input type="checkbox" class="b-act" value="${a}" ${b.allowedActions.includes(a) ? 'checked' : ''}>${a}</label>`).join('')}</div></td>
+      <td><div class="chk-group">${langs.map((l) => `<label><input type="checkbox" class="b-lang" value="${l}" ${b.languages.includes(l) ? 'checked' : ''}>${l}</label>`).join('')}</div></td>
+      <td><label><input type="checkbox" class="b-voice" ${b.voiceFallback ? 'checked' : ''}> On</label></td>
+      <td><button class="primary small b-save">Save</button></td>
+    </tr>`).join('');
+  document.querySelectorAll('#brandRows .b-save').forEach((btn) => btn.onclick = async () => {
+    const tr = btn.closest('tr');
+    const brand = tr.dataset.brand;
+    const tone = tr.querySelector('.b-tone').value;
+    const allowedActions = [...tr.querySelectorAll('.b-act:checked')].map((c) => c.value);
+    const languages = [...tr.querySelectorAll('.b-lang:checked')].map((c) => c.value);
+    const voiceFallback = tr.querySelector('.b-voice').checked;
+    btn.textContent = 'Saving…';
+    await api(`/api/console/brands/${encodeURIComponent(brand)}`, { method: 'PUT', body: JSON.stringify({ tone, allowedActions, languages, voiceFallback }) });
+    btn.textContent = 'Saved ✓';
+    setTimeout(() => btn.textContent = 'Save', 1500);
+  });
+}
+
+document.querySelectorAll('.tab').forEach((t) => t.onclick = async () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
+  t.classList.add('active');
+  ['queue','voice','brands'].forEach((k) => $('tab-' + k).classList.toggle('hidden', k !== t.dataset.tab));
+  if (!token) return;
+  if (t.dataset.tab === 'voice') await loadVoice();
+  if (t.dataset.tab === 'brands') await loadBrands();
+});
+
+async function refresh() {
+  try {
+    $('err').textContent = '';
+    await Promise.all([loadMetrics(), loadList()]);
+    $('syncStatus').textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN');
+  } catch (e) { $('err').textContent = e.message; }
+}
+
+$('save').onclick = () => { token = $('token').value.trim(); sessionStorage.setItem('ops-token', token); refresh(); };
 $('refresh').onclick = refresh;
+$('refreshVoice').onclick = loadVoice;
+$('refreshBrands').onclick = loadBrands;
 ['status','reason','lang'].forEach((id) => $(id).onchange = loadList);
-$('q').oninput = () => loadList();
+$('q').oninput = loadList;
 if (token) refresh();
-setInterval(() => { if (token) refresh(); }, 15000);
+setInterval(() => { if (token && !$('tab-queue').classList.contains('hidden')) refresh(); }, 15000);
 </script>
 </body>
 </html>

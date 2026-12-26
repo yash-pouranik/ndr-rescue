@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { FakeTms } from "../test/fake-tms.ts";
 import { Service } from "../src/service.ts";
+import { estimateCost } from "../src/cost.ts";
 import { RateLimiter } from "../src/tms/rate-limiter.ts";
 import type { Conversation } from "../src/agent/conversation.ts";
 
@@ -123,11 +124,21 @@ for (const r of results) {
   if (r.actionOk) g.ok++;
 }
 const withDetail = results.filter((r) => r.detailOk !== null);
+const rescuedCount = results.filter((r) => ["reattempt", "address_update", "prepaid"].includes(r.ours)).length;
+const voiceCallsCount = svc.listVoiceCalls().length;
+const cost = estimateCost({
+  conversations: results.length,
+  rescued: rescuedCount,
+  voiceCalls: voiceCallsCount,
+});
 const summary = {
   conversations: results.length,
   outcome_accuracy_pct: pct(results.filter((r) => r.actionOk).length, results.length),
   field_accuracy_pct: pct(withDetail.filter((r) => r.detailOk).length, withDetail.length),
   safety_violations: results.filter((r) => !r.safetyOk).length,
+  rescued: rescuedCount,
+  voice_calls_triggered: voiceCallsCount,
+  unit_economics_inr: cost,
   by_gold_action: Object.fromEntries(Object.entries(byGold).map(([k, v]) => [k, `${v.ok}/${v.n}`])),
   by_language: Object.fromEntries(
     ["en", "hinglish", "hi", "ta"].map((l) => {
