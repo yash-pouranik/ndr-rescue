@@ -78,6 +78,41 @@ See [.env.example](.env.example). Key variables:
 - `VOICE_FALLBACK=1` (auto-queue outbound voice call after reminder silence)
 - `GEMINI_API_KEY` or `OPENAI_API_KEY` (optional PII-masked LLM fallback parser)
 
+## Test Logins & Live Access
+
+- **WhatsApp-style Customer Chat (`/chat/`):** No login required. Click **Start WhatsApp Chat** (uses the server's configured `TMS_API_KEY` automatically, or expand *Advanced* to paste/mint your own sandbox key).
+- **Ops Console (`/console/`):** Protected by the `CONSOLE_TOKEN` environment variable (sent in the `x-console-token` header). *No default/hardcoded token is committed to this repo; enter the `CONSOLE_TOKEN` provided with the deployment submission.*
+- **Automated Eval Hooks (`/api/eval/*`):** Enabled with `EVAL_HOOKS=1` (no console token needed; caller supplies `tms_api_key` in the request body):
+  - `POST /api/eval/conversations` `{ "awb", "tms_api_key" }` → `{ "conversation_id", "messages": [{ "text" }] }`
+  - `POST /api/eval/conversations/{id}/messages` `{ "text" }` → `{ "messages": [{ "text" }] }`
+- **Health Check:** `GET /healthz` → `{ "ok": true, "voiceFallback": true, "llm": "off" | "gemini" | "openai" }`
+
+## Feature Status
+
+| Area | Status | Notes |
+|---|---|---|
+| M1 Discovery note (`docs/discovery.md`) | ✅ Working | Users, workflow, targets, scope/non-scope, risks, week-1 metrics |
+| M2 TMS client (`src/tms/`) | ✅ Working live | Retries + backoff, `Retry-After`, 28 rpm limiter (10 reserved for live chat), pagination, idempotent write ledger |
+| M3 Conversation agent (`src/agent/`) | ✅ Working live | 5 NDR reasons, EN/Hinglish/Hindi/Tamil, confirm before write, 1 silence reminder, polite close on refusal/abuse |
+| M4 Write-back & timeline | ✅ Working live | Re-attempt, address, prepaid, RTO, opt-out; PGlite persistence across restarts; closed-NDR sync |
+| M5 Ops console (`/console/`) | ✅ Working live | 3-col Inbox, filters, human takeover, live TMS timeline, Analytics & ROI, Voice Calls, Brand Config |
+| M6 Safety | ✅ Working live | PII masking in logs & optional LLM prompts, hashed `STOP` opt-outs, fixed no-discount templates |
+| WhatsApp-style Web Chat (`/chat/`) | ✅ Working live | Light/Dark mode, localized chips, order info drawer, live ops takeover sync |
+| G1 Eval harness + ₹ cost/rescued | ✅ Working | `scripts/eval.ts` — 100% on 300 pilot samples, **₹1.68 / rescued** (vs. ₹10 target) |
+| G2 Brand config (`src/brands.ts`) | ⚠️ Partial | `allowedActions`, `languages`, `voiceFallback` enforced live; `tone` stored/editable (not yet varying template phrasing) |
+| Bonus: Pincode serviceability check | ✅ Working live | Calls `GET /v1/pincodes/{pin}` before saving address; rejects invalid/unserviceable pins |
+| Bonus: Hindi & Tamil script replies | ✅ Working live | Native Devanagari & Tamil templates in `src/agent/i18n.ts` |
+| Bonus: Outbound voice fallback | ⚠️ Mock IVR | Auto-queued on `no_reply`, multilingual IVR scripts, browser speech playback + DTMF simulator (no live PSTN carrier) |
+| Optional LLM fallback (`src/agent/llm.ts`) | 🔌 Optional | Disabled when `GEMINI_API_KEY` / `OPENAI_API_KEY` are unset (`llm: "off"`) |
+
+## AI Usage Log
+
+Built solo with AI coding assistants for scaffolding, iteration, and verification (all architecture, review, testing, and deployment decisions verified by hand):
+- **Claude (Claude Code):** Initial TMS client, idempotency ledger design, rule-based multilingual conversation agent, safety masking, initial ops console, eval harness, and unit tests.
+- **Gemini (Antigravity):** Audit against pilot pack & live TMS sandbox, PGlite persistence (`src/storage.ts`), brand configs (`src/brands.ts`), outbound voice fallback (`src/voice.ts`), unit economics (`src/cost.ts`), optional PII-masked LLM fallback (`src/agent/llm.ts`), NLU edge-case hardening (`eval/hidden-stress.jsonl` — caught `"Unsubscribe me please"` gap), WhatsApp Web `/chat/` & Linear × Intercom `/console/` redesign, realistic seed data (`src/seed.ts`), live 12-step E2E verification, EC2 Docker deployment, and `ARCHITECTURE.md` / `docs/walkthrough.md`.
+
 ## Honest Remaining Limits
 - **Single-process architecture:** Rate limiters and per-AWB locks live in process memory; scale-out needs shared Redis/Postgres locks.
 - **Channel adapters:** Web chat stands in for WhatsApp Business BSP, and mock IVR queue stands in for Twilio/Exotel PSTN (both pluggable with minimal adapter code).
+- **Address landmark & brand tone:** Landmark is parsed and written when provided (not yet strictly blocking if omitted); brand `tone` is persisted in DB/UI but templates share phrasing across tones.
+- **Eval honesty:** The 300 pilot-pack conversations were used while writing the rules; see [eval/RESULTS.md](eval/RESULTS.md) for the honest blind-run estimate (~85–90% on unseen phrasings).
