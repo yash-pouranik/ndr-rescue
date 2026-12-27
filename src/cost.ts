@@ -8,9 +8,9 @@ export const COST_RATES_INR = {
   whatsappSessionReply: 0.0, // Free within Meta's open 24h customer service window
   infraPerConversation: 0.12, // Compute + DB amortized per NDR conversation
   voiceFallbackPerCall: 1.8, // Outbound IVR call (~30s Exotel/Twilio India rate)
-  // LLM rates (only charged when optional LLM fallback is enabled)
-  llmInputPer1kTokens: 0.013, // ~$0.15 / 1M tokens -> INR ~12.5/1M
-  llmOutputPer1kTokens: 0.052, // ~$0.60 / 1M tokens -> INR ~50/1M
+  // LLM rates (only charged when optional LLM fallback is enabled; gpt-6-luna default)
+  llmInputPer1kTokens: 0.0085, // ~$0.10 / 1M tokens -> INR ~8.5/1M
+  llmOutputPer1kTokens: 0.0425, // ~$0.50 / 1M tokens -> INR ~42.5/1M
   rtoSavedMidpoint: 175,
   targetCostPerRescued: 10,
 } as const;

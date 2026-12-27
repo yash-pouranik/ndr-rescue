@@ -47,13 +47,13 @@ export async function parseWithLlm(
   const masked = maskForLlm(text);
   try {
     if (cfg.provider === "openai") {
-      const model = cfg.model ?? "gpt-4o-mini";
+      const model = cfg.model ?? "gpt-6-luna";
       const res = await fetchFn("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: { authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json" },
         body: JSON.stringify({
           model,
-          temperature: 0,
+          ...(model.startsWith("gpt-6") && { reasoning_effort: "none" }),
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
