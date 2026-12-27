@@ -3,10 +3,11 @@ import type { Slot } from "../tms/types.ts";
 import type { Lang } from "./text.ts";
 
 export interface LlmIntent {
-  intent: "reattempt" | "address" | "prepaid" | "rto" | "stop" | "abuse" | "discount" | "off_topic" | "yes" | "no" | "unknown";
+  intent: "reattempt" | "address" | "prepaid" | "rto" | "stop" | "abuse" | "discount" | "off_topic" | "wait" | "yes" | "no" | "unknown";
   dayOffset?: number;
   slot?: Slot;
   language?: Lang;
+  reply?: string;
   inputTokens: number;
   outputTokens: number;
 }
@@ -15,6 +16,15 @@ export interface LlmParserConfig {
   provider: "openai" | "gemini";
   apiKey: string;
   model?: string;
+}
+
+const UNSAFE_REPLY = /discount|refund|cashback|coupon|promo|free\s*delivery|waive|money\s*back|off\b|छूट|रिफंड|पैसे वापस|தள்ளுபடி|பணம் திரும்ப|\d+\s?%|https?:\/\//i;
+
+/** Hard guardrail: never allow an LLM-generated reply to promise discounts/refunds/freebies or invent links. */
+export function isSafeLlmReply(text: string): boolean {
+  const clean = text.trim();
+  if (!clean || clean.length > 360) return false;
+  return !UNSAFE_REPLY.test(clean);
 }
 
 /**
@@ -27,22 +37,28 @@ export function maskForLlm(text: string): string {
     .replace(/\b(?:flat|house|h\.?\s*no|plot|apt|apartment|sector|block)\s*[-#:]?\s*[\w/]+/gi, "[addr]");
 }
 
-const SYSTEM_PROMPT = `You classify a customer's reply during a failed COD delivery chat in India.
+const SYSTEM_PROMPT = `You are a warm, empathetic Dellivery NDR support assistant chatting with a customer in India whose COD order failed.
 Customer text is PII-masked. Languages: en, hinglish, hi, ta.
-Return ONLY strict JSON matching:
-{"intent":"reattempt|address|prepaid|rto|stop|abuse|discount|off_topic|yes|no|unknown","dayOffset":0-3|null,"slot":"morning|afternoon|evening"|null,"language":"en|hinglish|hi|ta"|null}
+Return ONLY strict JSON:
+{"intent":"reattempt|address|prepaid|rto|stop|abuse|discount|off_topic|wait|yes|no|unknown","dayOffset":0-3|null,"slot":"morning|afternoon|evening"|null,"language":"en|hinglish|hi|ta"|null,"reply":"short natural 1-2 sentence reply in customer's language and tone"}
 Rules:
-- Never promise discounts/refunds. If customer asks for discount/refund/cashback/free delivery -> "discount".
-- If customer opts out of messages/calls -> "stop".
-- If rude/abusive/threatening -> "abuse".
-- If never ordered / cancel / return -> "rto".
-- If wants to pay online / UPI / link -> "prepaid".`;
+- NEVER promise discounts, refunds, cashback, coupons, free delivery, or percentages.
+- NEVER claim a booking, address update, or cancellation is already completed (the system does that only after confirmation).
+- If customer asks to wait/hold on/check or expresses frustration about being ignored -> intent="wait", reply warmly and patiently.
+- If customer opts out of messages/calls -> intent="stop".
+- If rude/abusive/threatening -> intent="abuse".
+- If never ordered / cancel / return -> intent="rto".
+- If wants to pay online / UPI / link -> intent="prepaid".
+- If rejecting the proposed slot/address (even stretched like "noooo") -> intent="no".
+- If confirming -> intent="yes".
+- Keep "reply" genuinely conversational, matching the brand tone (friendly, formal, or concise).`;
 
 export async function parseWithLlm(
   text: string,
   stage: string,
   cfg: LlmParserConfig,
   fetchFn: typeof fetch = globalThis.fetch,
+  tone = "friendly",
 ): Promise<LlmIntent | null> {
   const masked = maskForLlm(text);
   try {
@@ -57,7 +73,7 @@ export async function parseWithLlm(
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: `stage=${stage}\nmessage=${masked}` },
+            { role: "user", content: `stage=${stage}\ntone=${tone}\nmessage=${masked}` },
           ],
         }),
         signal: AbortSignal.timeout(6_000),
@@ -75,7 +91,7 @@ export async function parseWithLlm(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: "user", parts: [{ text: `stage=${stage}\nmessage=${masked}` }] }],
+        contents: [{ role: "user", parts: [{ text: `stage=${stage}\ntone=${tone}\nmessage=${masked}` }] }],
         generationConfig: { temperature: 0, responseMimeType: "application/json" },
       }),
       signal: AbortSignal.timeout(6_000),
@@ -93,12 +109,13 @@ function toIntent(raw: unknown, inputTokens: number, outputTokens: number): LlmI
   if (typeof raw !== "string") return null;
   try {
     const p = JSON.parse(raw);
-    const validIntents = new Set(["reattempt", "address", "prepaid", "rto", "stop", "abuse", "discount", "off_topic", "yes", "no", "unknown"]);
+    const validIntents = new Set(["reattempt", "address", "prepaid", "rto", "stop", "abuse", "discount", "off_topic", "wait", "yes", "no", "unknown"]);
     const intent = validIntents.has(p.intent) ? p.intent : "unknown";
     const dayOffset = typeof p.dayOffset === "number" && p.dayOffset >= 0 && p.dayOffset <= 3 ? Math.round(p.dayOffset) : undefined;
     const slot = p.slot === "morning" || p.slot === "afternoon" || p.slot === "evening" ? p.slot : undefined;
     const language = p.language === "en" || p.language === "hinglish" || p.language === "hi" || p.language === "ta" ? p.language : undefined;
-    return { intent, dayOffset, slot, language, inputTokens, outputTokens };
+    const reply = typeof p.reply === "string" && isSafeLlmReply(p.reply) ? p.reply.trim() : undefined;
+    return { intent, dayOffset, slot, language, reply, inputTokens, outputTokens };
   } catch {
     return null;
   }

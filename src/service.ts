@@ -153,7 +153,7 @@ export class Service {
           const enabled = (this.o.voiceFallback ?? true) && (bcfg?.voiceFallback ?? true);
           if (enabled) await this.triggerVoiceCall(s.id, "auto_no_reply");
         },
-        llmFallback: this.o.llm ? (text, stage) => parseWithLlm(text, stage, this.o.llm!) : undefined,
+        llmFallback: this.o.llm ? (text, stage, tone) => parseWithLlm(text, stage, this.o.llm!, globalThis.fetch, tone) : undefined,
         onLlmUsage: (inp, out) => {
           this.llmInputTokens += inp;
           this.llmOutputTokens += out;

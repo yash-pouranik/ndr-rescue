@@ -135,19 +135,22 @@ export interface Features {
   hasPin: boolean;
 }
 
+const squash = (s: string) => s.replace(/(.)\1{2,}/gi, "$1");
+
 export function features(t: string, now?: Date): Features {
   const when = parseWhen(t, now);
   const addr = parseAddress(t);
-  const no = NO.test(t);
+  const sq = squash(t);
+  const no = NO.test(t) || NO.test(sq);
   const offTopic = OFFTOPIC.test(t);
   return {
-    stop: STOP_ONLY.test(t) || STOP_PHRASE.test(t) || STOP_CONTEXT.test(t),
+    stop: STOP_ONLY.test(t) || STOP_ONLY.test(sq) || STOP_PHRASE.test(t) || STOP_CONTEXT.test(t),
     abuse: ABUSE.test(t),
     offTopic,
     discount: DISCOUNT.test(t),
     refuse: REFUSE.test(t),
     online: ONLINE.test(t),
-    yes: YES.test(t) && !no && !NOT_YES.test(t),
+    yes: (YES.test(t) || YES.test(sq)) && !no && !NOT_YES.test(t),
     no,
     when,
     hasWhen: when.slot !== undefined || (when.day !== undefined && (when.day >= 1 || (when.day === 0 && !offTopic))),

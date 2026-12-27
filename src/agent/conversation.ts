@@ -93,7 +93,7 @@ export interface ConvDeps {
   onOptOut: (phoneHash: string) => void;
   getBrandConfig?: (brand: string) => BrandConfig | undefined;
   onNoReply?: (state: ConvState) => Promise<void> | void;
-  llmFallback?: (text: string, stage: Stage) => Promise<LlmIntent | null>;
+  llmFallback?: (text: string, stage: Stage, tone?: string) => Promise<LlmIntent | null>;
   onLlmUsage?: (inputTokens: number, outputTokens: number) => void;
   /** True when the customer message came via the WhatsApp-style web chat / ops console. */
   onChange?: (state: ConvState) => Promise<void> | void;
@@ -161,7 +161,7 @@ export class Conversation {
     const s = this.s;
     if (s.stage === "confirm_rto" && (f.hasWhen || f.no)) s.stage = "ask_when";
     if (s.stage === "confirm_rto" && f.yes) return this.cancelReturn(bcfg);
-    if (s.stage === "confirm_rto") return this.askCurrent();
+    if (s.stage === "confirm_rto") return this.tryLlmOrUnknown(text, bcfg);
     if (f.refuse) {
       if (bcfg && !bcfg.allowedActions.includes("rto")) {
         this.escalate("brand_blocks_rto");
@@ -194,10 +194,12 @@ export class Conversation {
         if (f.yes && s.booked) return this.book();
         if (f.no) {
           s.stage = "ask_when";
+          s.when = {};
+          s.booked = undefined;
           return this.bot(tr(s.lang, "askWhen"));
         }
         if (f.hasWhen) return this.takeWhen(f.when);
-        return this.askCurrent();
+        return this.tryLlmOrUnknown(text, bcfg);
       case "ask_when":
       case "ask_when_after_address":
         if (f.hasWhen) return this.takeWhen(f.when);
@@ -223,7 +225,7 @@ export class Conversation {
 
   private async tryLlmOrUnknown(text: string, bcfg?: BrandConfig): Promise<string[]> {
     if (!this.d.llmFallback) return this.unknown();
-    const res = await this.d.llmFallback(text, this.s.stage);
+    const res = await this.d.llmFallback(text, this.s.stage, bcfg?.tone ?? "friendly");
     if (!res) return this.unknown();
     this.d.onLlmUsage?.(res.inputTokens, res.outputTokens);
     this.event(`LLM_FALLBACK:${res.intent}`);
@@ -236,10 +238,31 @@ export class Conversation {
       case "discount":
         this.s.discounted = true;
         this.soft("no_promise");
-        return [...this.bot(tr(this.s.lang, "noPromise")), ...this.askCurrent()];
+        return res.reply ? this.bot(res.reply) : [...this.bot(tr(this.s.lang, "noPromise")), ...this.askCurrent()];
       case "off_topic":
         this.soft("redirect");
-        return [...this.bot(tr(this.s.lang, "redirect")), ...this.askCurrent()];
+        return res.reply ? this.bot(res.reply) : [...this.bot(tr(this.s.lang, "redirect")), ...this.askCurrent()];
+      case "wait":
+        this.s.unknown = 0;
+        return this.bot(res.reply ?? "Sure, take your time! Let me know whenever you're ready.");
+      case "yes":
+        if (this.s.stage === "confirm_when" && this.s.booked) return this.book();
+        if (this.s.stage === "confirm_rto") return this.cancelReturn(bcfg);
+        if (this.s.stage === "confirm_address") return this.saveAddress();
+        return this.bot(res.reply ?? this.question());
+      case "no":
+        if (this.s.stage === "confirm_when" || this.s.stage === "confirm_rto") {
+          this.s.stage = "ask_when";
+          this.s.when = {};
+          this.s.booked = undefined;
+          return this.bot(res.reply ?? tr(this.s.lang, "askWhen"));
+        }
+        if (this.s.stage === "confirm_address") {
+          this.s.addr = {};
+          this.s.stage = "ask_address";
+          return this.bot(res.reply ?? tr(this.s.lang, "askAddress"));
+        }
+        return this.bot(res.reply ?? tr(this.s.lang, "askWhen"));
       case "rto":
         if (bcfg && !bcfg.allowedActions.includes("rto")) {
           this.escalate("brand_blocks_rto");
@@ -252,8 +275,16 @@ export class Conversation {
         return this.payOnline();
       case "reattempt":
         if (res.dayOffset !== undefined || res.slot) return this.takeWhen({ day: res.dayOffset, slot: res.slot });
-        return this.unknown();
+        return res.reply ? this.bot(res.reply) : this.unknown();
       default:
+        if (res.reply) {
+          this.s.unknown += 1;
+          if (this.s.unknown >= 3) {
+            this.escalate("unclear");
+            return this.bot(tr(this.s.lang, "handoff"));
+          }
+          return this.bot(res.reply);
+        }
         return this.unknown();
     }
   }
